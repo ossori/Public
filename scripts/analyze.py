@@ -342,8 +342,8 @@ def build_report(s):
             L.append(item(F, f"{p['name']}: 등락 {fmt_pct(p.get('chg_pct'))}, 시총 {fmt_won(p.get('mcap'))}, PER {p.get('per') or '-'}, PBR {p.get('pbr') or '-'}", S["naver"]))
         if fg.get("sector_per"):
             L.append(item(F, f"업종 PER(FnGuide WICS 기준) {fg['sector_per']}배", S["fnguide"]))
-        pers = [p["per"] for p in peers if p.get("per") and p["per"] > 0]
-        if pers and fin and fin.get("per"):
+        pers = [p["per"] for p in peers if p.get("per") and 0 < p["per"] < 60]
+        if len(pers) >= 2 and fin and fin.get("per"):
             med = st.median(pers)
             L.append(item(A, f"동종업계 PER 중앙값 {med:.1f}배 대비 {name} {fin['per']:.1f}배 → {'할인' if fin['per'] < med else '할증'} 거래 중", None))
     else:
@@ -360,20 +360,29 @@ def build_report(s):
         nv_per, nv_pbr = s.get("naver_per"), s.get("naver_pbr")
         if nv_per or nv_pbr:
             L.append(item(F, f"참고: 네이버 증권 표기 PER {nv_per or '-'}, PBR {nv_pbr or '-'}", S["naver"]))
-        pers = [p["per"] for p in peers if p.get("per") and p["per"] > 0]
-        pbrs = [p["pbr"] for p in peers if p.get("pbr") and p["pbr"] > 0]
+        pers = [p["per"] for p in peers if p.get("per") and 0 < p["per"] < 60]
+        pbrs = [p["pbr"] for p in peers if p.get("pbr") and 0 < p["pbr"] < 10]
         shares = s.get("shares")
-        if shares and fin["ttm"].get("ni_owner") and fin["ttm"]["ni_owner"] > 0 and len(pers) >= 2:
+        price = (ch or {}).get("last") or s.get("price")
+        ref_per, ref_name = None, None
+        if fg.get("sector_per") and 0 < fg["sector_per"] < 60:
+            ref_per, ref_name = fg["sector_per"], "FnGuide 업종PER"
+        elif len(pers) >= 3:
+            ref_per, ref_name = st.median(pers), "동종 종목 PER 중앙값(0~60배)"
+        if shares and fin["ttm"].get("ni_owner") and fin["ttm"]["ni_owner"] > 0 and ref_per:
             eps = fin["ttm"]["ni_owner"] / shares
-            lo_, hi_ = eps * min(st.median(pers) * 0.8, st.median(pers)), eps * st.median(pers) * 1.2
-            fair = (lo_, hi_)
-            L.append(item(A, f"적정가 추정(업종 PER 중앙값 {st.median(pers):.1f}배 ±20% × TTM EPS {eps:,.0f}원): {lo_:,.0f}~{hi_:,.0f}원", None))
-        elif shares and fin.get("equity") and len(pbrs) >= 2:
+            fair = (eps * ref_per * 0.8, eps * ref_per * 1.2)
+            L.append(item(A, f"적정가 추정({ref_name} {ref_per:.1f}배 ±20% × TTM EPS {eps:,.0f}원): {fair[0]:,.0f}~{fair[1]:,.0f}원", None))
+        elif shares and fin.get("equity") and fin["equity"] > 0 and len(pbrs) >= 3:
             bps = fin["equity"] / shares
             fair = (bps * st.median(pbrs) * 0.8, bps * st.median(pbrs) * 1.2)
-            L.append(item(A, f"적정가 추정(업종 PBR 중앙값 {st.median(pbrs):.2f}배 ±20% × BPS {bps:,.0f}원): {fair[0]:,.0f}~{fair[1]:,.0f}원", None))
+            L.append(item(A, f"적정가 추정(동종 PBR 중앙값 {st.median(pbrs):.2f}배 ±20% × BPS {bps:,.0f}원): {fair[0]:,.0f}~{fair[1]:,.0f}원", None))
         else:
-            L.append(item(A, "적정가 추정에 필요한 이익·동종업계 데이터가 부족해 산출하지 않음", None))
+            L.append(item(A, "적정가 추정에 필요한 이익·업종 비교 데이터가 부족해 산출하지 않음", None))
+        if fair and price:
+            mid = (fair[0] + fair[1]) / 2
+            if mid > price * 2.5 or mid < price / 2.5:
+                L.append(item(A, f"추정 적정가가 현재가({price:,.0f}원)와 크게 벌어져 신뢰도가 낮음 — 이익 급변(일회성·업황 사이클) 가능성, 단일 배수 추정의 한계", None))
     else:
         L.append(item(F, "재무 데이터 없음 → 밸류에이션 산출 불가", S["dart_fin"]))
     sec["밸류에이션"] = L
@@ -469,13 +478,14 @@ def build_report(s):
     if fin:
         pts, n = 0, 0
         if fin.get("per") is not None:
-            pers = [p["per"] for p in peers if p.get("per") and p["per"] > 0]
-            if pers:
+            pers = [p["per"] for p in peers if p.get("per") and 0 < p["per"] < 60]
+            ref = fg.get("sector_per") if fg.get("sector_per") and 0 < fg["sector_per"] < 60 else (st.median(pers) if len(pers) >= 3 else None)
+            if ref:
                 n += 1
-                if fin["per"] < st.median(pers) * 0.8:
-                    pts += 1; val_why.append("업종 대비 PER 할인")
-                elif fin["per"] > st.median(pers) * 1.2:
-                    pts -= 1; val_why.append("업종 대비 PER 할증")
+                if fin["per"] < ref * 0.8:
+                    pts += 1; val_why.append(f"업종 PER {ref:.1f}배 대비 할인({fin['per']}배)")
+                elif fin["per"] > ref * 1.2:
+                    pts -= 1; val_why.append(f"업종 PER {ref:.1f}배 대비 할증({fin['per']}배)")
         if fin.get("pbr") is not None:
             n += 1
             if fin["pbr"] < 1 and (fin.get("roe") or 0) > 8:

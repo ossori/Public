@@ -97,7 +97,7 @@ def investor_flow(code, days=20):
 def news(code, name, n=6):
     """종목 뉴스: 네이버 증권 → 실패 시 구글 뉴스 RSS."""
     items = []
-    j = http_json(f"{MS}/news/stock/{code}", params={"pageSize": n, "page": 1})
+    j = http_json(f"{MS}/news/stock/{code}", params={"pageSize": 20, "page": 1})
     if isinstance(j, list):
         for grp in j:
             for it in grp.get("items", []) if isinstance(grp, dict) else []:
@@ -108,7 +108,10 @@ def news(code, name, n=6):
                     "time": f"{dtm[:4]}-{dtm[4:6]}-{dtm[6:8]} {dtm[8:10]}:{dtm[10:12]}" if len(dtm) >= 12 else dtm,
                     "url": f"https://n.news.naver.com/mnews/article/{it.get('officeId')}/{it.get('articleId')}",
                 })
-    if not items:
+    key = re.sub(r"\s+", "", name)
+    rel = [x for x in items if key in re.sub(r"\s+", "", x["title"])]
+    items = rel  # 종목명이 제목에 있는 기사만 (시황 기사 등 무관한 기사 제외)
+    if len(items) < 3:
         rss = http_get("https://news.google.com/rss/search",
                        params={"q": f'"{name}" 주가', "hl": "ko", "gl": "KR", "ceid": "KR:ko"})
         if rss:
@@ -121,8 +124,9 @@ def news(code, name, n=6):
                         tm = parsedate_to_datetime(it.findtext("pubDate")).astimezone(KST).strftime("%Y-%m-%d %H:%M")
                     except (TypeError, ValueError):
                         tm = None
-                    items.append({"title": re.sub(r"\s-\s[^-]+$", "", t), "press": press, "time": tm,
-                                  "url": it.findtext("link")})
+                    t = re.sub(r"\s-\s[^-]+$", "", t)
+                    if key in re.sub(r"\s+", "", t) and all(t != x["title"] for x in items):
+                        items.append({"title": t, "press": press, "time": tm, "url": it.findtext("link")})
             except ET.ParseError:
                 pass
     items.sort(key=lambda x: x.get("time") or "", reverse=True)
@@ -180,7 +184,7 @@ def industries():
     global _industry_list
     if _industry_list is None:
         _industry_list = {}
-        for page in (1, 2):
+        for page in (1,):
             j = http_json(f"{MS}/stocks/industry", params={"page": page, "pageSize": 100})
             for g in (j or {}).get("groups", []):
                 _industry_list[str(g["no"])] = {"name": g["name"], "chg_pct": to_num(g.get("changeRate")),

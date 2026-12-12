@@ -313,7 +313,8 @@ def main():
         news = s.get("news") or []
         today_s = now_kst().strftime("%Y-%m-%d")
         disc = [d for d in radar_by_code.get(x["code"], []) if d["date"] >= recent_cut]
-        top_theme = next(iter(s.get("themes") or []), None)
+        ths = s.get("themes") or []
+        top_theme = (ths[0] if side == "up" else ths[-1]) if ths else None
         return {
             "code": x["code"], "name": x["name"], "market": x["market"], "chg_pct": x["chg_pct"],
             "price": x["price"], "volume": x["volume"], "side": side,
