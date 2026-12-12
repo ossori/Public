@@ -20,27 +20,20 @@ def _soup(url, params=None, enc="euc-kr"):
 
 # ---------------------------------------------------------------- 상승/하락 종목
 def movers(kind):
-    """kind: 'rise' | 'fall'. 코스피+코스닥 전체 (네이버 증권 상승/하락 페이지)."""
+    """kind: 'rise' | 'fall'. 코스피+코스닥 보통주 (네이버 증권 상승/하락, ETF·ETN 제외)."""
     out = []
-    for sosok, market in ((0, "KOSPI"), (1, "KOSDAQ")):
-        s = _soup(f"{NF}/sise/sise_{kind}.naver", params={"sosok": sosok})
-        if not s:
-            continue
-        table = s.select_one("table.type_2")
-        if not table:
-            continue
-        for tr in table.select("tr"):
-            a = tr.select_one("a.tltle")
-            tds = tr.select("td")
-            if not a or len(tds) < 6:
-                continue
-            code = re.search(r"code=(\d{6})", a["href"])
-            if not code:
+    path = "up" if kind == "rise" else "down"
+    for market in ("KOSPI", "KOSDAQ"):
+        j = http_json(f"{MS}/stocks/{path}/{market}", params={"page": 1, "pageSize": 100})
+        for x in (j or {}).get("stocks", []):
+            if x.get("stockEndType") != "stock":
                 continue
             out.append({
-                "code": code.group(1), "name": a.get_text(strip=True), "market": market,
-                "price": to_num(tds[2].get_text()), "chg_pct": to_num(tds[4].get_text()),
-                "volume": to_num(tds[5].get_text()),
+                "code": x["itemCode"], "name": x["stockName"], "market": market,
+                "price": to_num(x.get("closePrice")), "chg_pct": to_num(x.get("fluctuationsRatio")),
+                "volume": to_num(x.get("accumulatedTradingVolume")),
+                "amount": to_num(x.get("accumulatedTradingValueRaw")),
+                "traded_at": x.get("localTradedAt"),
             })
     return out
 
@@ -82,26 +75,21 @@ def daily(code, count=260):
 
 # ---------------------------------------------------------------- 투자자별 수급
 def investor_flow(code, days=20):
-    """최근 거래일 기관·외국인 순매매량, 외국인 보유율 (네이버 '외국인·기관' 탭)."""
+    """최근 거래일 기관·외국인 순매매량, 외국인 보유율 (네이버 증권 투자자별 매매동향), 최신순."""
+    j = http_json(f"{MS}/stock/{code}/trend", params={"pageSize": days})
     out = []
-    page = 1
-    while len(out) < days and page <= 3:
-        s = _soup(f"{NF}/item/frgn.naver", params={"code": code, "page": page})
-        if not s:
-            break
-        tables = s.select("table.type2")
-        if len(tables) < 2:
-            break
-        for tr in tables[1].select("tr"):
-            tds = [td.get_text(strip=True) for td in tr.select("td")]
-            if len(tds) < 9 or not re.match(r"\d{4}\.\d{2}\.\d{2}", tds[0]):
-                continue
-            out.append({
-                "date": tds[0], "close": to_num(tds[1]), "chg_pct": to_num(tds[3]),
-                "volume": to_num(tds[4]), "inst": to_num(tds[5]), "foreign": to_num(tds[6]),
-                "f_hold": to_num(tds[7]), "f_ratio": to_num(tds[8]),
-            })
-        page += 1
+    for r in j or []:
+        d = r.get("bizdate", "")
+        close, diff = to_num(r.get("closePrice")), to_num(r.get("compareToPreviousClosePrice"))
+        prev = close - diff if close is not None and diff is not None else None
+        out.append({
+            "date": f"{d[:4]}.{d[4:6]}.{d[6:8]}", "close": close,
+            "chg_pct": round(diff / prev * 100, 2) if prev else None,
+            "volume": to_num(r.get("accumulatedTradingVolume")),
+            "inst": to_num(r.get("organPureBuyQuant")), "foreign": to_num(r.get("foreignerPureBuyQuant")),
+            "indiv": to_num(r.get("individualPureBuyQuant")), "f_ratio": to_num(r.get("foreignerHoldRatio")),
+        })
+    out.sort(key=lambda x: x["date"], reverse=True)
     return out[:days]
 
 
@@ -143,46 +131,35 @@ def news(code, name, n=6):
 
 # ---------------------------------------------------------------- 테마
 def themes():
-    """{theme_no: {name, chg_pct, stocks:[{code,name,reason}]}} + 종목→테마 역인덱스. 하루 캐시."""
+    """{no: {name, chg_pct, desc, stocks:[{code,name,reason}]}}. 네이버 증권 테마. 하루 캐시(등락률은 매 실행 갱신)."""
     path = CACHE / "themes.json"
-    if cache_fresh(path, 20):
-        return load_json(path, {})
+    cached = load_json(path, {}) if cache_fresh(path, 20) else {}
+    groups = []
+    for page in range(1, 6):
+        j = http_json(f"{MS}/stocks/theme", params={"page": page, "pageSize": 100})
+        g = (j or {}).get("groups", [])
+        groups.extend(g)
+        if len(g) < 100:
+            break
     out = {}
-    for page in range(1, 10):
-        s = _soup(f"{NF}/sise/theme.naver", params={"page": page})
-        if not s:
-            break
-        rows = s.select("table.type_1 tr")
-        found = 0
-        for tr in rows:
-            a = tr.select_one("td.col_type1 a")
-            if not a:
-                continue
-            no = re.search(r"no=(\d+)", a["href"])
-            tds = tr.select("td")
-            if no:
-                out[no.group(1)] = {"name": a.get_text(strip=True),
-                                    "chg_pct": to_num(tds[1].get_text()) if len(tds) > 1 else None,
-                                    "stocks": []}
-                found += 1
-        if not found:
-            break
-    log(f"테마 {len(out)}개")
-    for no, th in out.items():
-        s = _soup(f"{NF}/sise/sise_group_detail.naver", params={"type": "theme", "no": no})
-        if not s:
+    for g in groups:
+        no = str(g["no"])
+        out[no] = {"name": g["name"], "chg_pct": to_num(g.get("changeRate")),
+                   "rise": g.get("riseCount"), "fall": g.get("fallCount"),
+                   "desc": (cached.get(no) or {}).get("desc"), "stocks": (cached.get(no) or {}).get("stocks", [])}
+    need = [no for no, t in out.items() if not t["stocks"]]
+    for no in need:
+        j = http_json(f"{MS}/stocks/theme/{no}", params={"page": 1, "pageSize": 100})
+        if not j:
             continue
-        for tr in s.select("table.type_5 tr"):
-            a = tr.select_one("div.name_area a")
-            if not a:
-                continue
-            code = re.search(r"code=(\d{6})", a["href"])
-            info = tr.select_one("div.info_layer p.info_txt")
-            if code:
-                th["stocks"].append({"code": code.group(1), "name": a.get_text(strip=True),
-                                     "reason": info.get_text(" ", strip=True) if info else None})
-        time.sleep(0.15)
-    save_json(path, out, compact=True)
+        info = j.get("themeItemInfoMap") or {}
+        out[no]["desc"] = j.get("themeDescription")
+        out[no]["stocks"] = [{"code": x["itemCode"], "name": x["stockName"], "reason": info.get(x["itemCode"])}
+                             for x in j.get("stocks", []) if x.get("stockEndType") == "stock"]
+        time.sleep(0.1)
+    log(f"테마 {len(out)}개 (구성종목 새로 받은 테마 {len(need)}개)")
+    if need or not cached:
+        save_json(path, out, compact=True)
     return out
 
 
@@ -196,73 +173,80 @@ def theme_index(th):
 
 
 # ---------------------------------------------------------------- 업종(동종업계)
-def upjong_of(code):
-    """종목의 네이버 업종 번호·이름 (종목 메인 페이지 '동일업종' 링크)."""
-    s = _soup(f"{NF}/item/main.naver", params={"code": code})
-    if not s:
-        return None, None
-    a = s.select_one('a[href*="sise_group_detail.naver?type=upjong"]')
-    if not a:
-        return None, None
-    no = re.search(r"no=(\d+)", a["href"])
-    return (no.group(1) if no else None), a.get_text(strip=True)
+_industry_list = None
+
+
+def industries():
+    global _industry_list
+    if _industry_list is None:
+        _industry_list = {}
+        for page in (1, 2):
+            j = http_json(f"{MS}/stocks/industry", params={"page": page, "pageSize": 100})
+            for g in (j or {}).get("groups", []):
+                _industry_list[str(g["no"])] = {"name": g["name"], "chg_pct": to_num(g.get("changeRate")),
+                                                "rise": g.get("riseCount"), "fall": g.get("fallCount"),
+                                                "total": g.get("totalCount")}
+    return _industry_list
 
 
 def upjong_detail(no):
+    """업종 등락률 + 구성 종목(거래대금 순)."""
     path = CACHE / "upjong" / f"{no}.json"
     if cache_fresh(path, 0.45):
         return load_json(path)
-    s = _soup(f"{NF}/sise/sise_group_detail.naver", params={"type": "upjong", "no": no})
-    if not s:
-        return None
-    out = {"chg_pct": None, "stocks": []}
-    head = s.select_one("table.type_1 td.number span, table.type_1 em")
-    if head:
-        out["chg_pct"] = to_num(head.get_text())
-    for tr in s.select("table.type_5 tr"):
-        a = tr.select_one("div.name_area a")
-        tds = tr.select("td")
-        if not a or len(tds) < 8:
+    meta = industries().get(str(no), {})
+    j = http_json(f"{MS}/stocks/industry/{no}", params={"page": 1, "pageSize": 100})
+    out = {"name": meta.get("name"), "chg_pct": meta.get("chg_pct"), "rise": meta.get("rise"),
+           "fall": meta.get("fall"), "stocks": []}
+    for x in (j or {}).get("stocks", []):
+        if x.get("stockEndType") != "stock":
             continue
-        code = re.search(r"code=(\d{6})", a["href"])
-        out["stocks"].append({"code": code.group(1) if code else None, "name": a.get_text(strip=True),
-                              "price": to_num(tds[1].get_text()), "chg_pct": to_num(tds[3].get_text()),
-                              "amount_mil": to_num(tds[7].get_text())})
+        out["stocks"].append({"code": x["itemCode"], "name": x["stockName"],
+                              "price": to_num(x.get("closePrice")), "chg_pct": to_num(x.get("fluctuationsRatio")),
+                              "amount": to_num(x.get("accumulatedTradingValueRaw")),
+                              "mcap": to_num(x.get("marketValueRaw"))})
     save_json(path, out, compact=True)
     return out
 
 
-# ---------------------------------------------------------------- 기업개요·매출구성·컨센서스 (FnGuide)
+# ---------------------------------------------------------------- 기업개요·매출구성·컨센서스 (FnGuide 데이터, 와이즈리포트 제공)
+WISE = "https://navercomp.wisereport.co.kr/v2/company"
+
+
 def fnguide(code):
     path = CACHE / "fnguide" / f"{code}.json"
-    if cache_fresh(path, 24):
+    if cache_fresh(path, 20):
         return load_json(path)
-    out = {"summary": [], "sales_mix": [], "consensus": None, "industry": None}
-    html = http_get("https://comp.fnguide.com/SVO2/ASP/SVD_Main.asp",
-                    params={"pGB": 1, "gicode": f"A{code}", "MenuYn": "Y", "stkGb": 701}, encoding="utf-8")
+    out = {"summary": [], "sales_mix": [], "consensus": None, "industry": None, "sector_per": None,
+           "asof": None, "url": f"{WISE}/c1010001.aspx?cmp_cd={code}"}
+    html = http_get(f"{WISE}/c1010001.aspx", params={"cmp_cd": code}, encoding="utf-8", timeout=30)
     if html:
         s = BeautifulSoup(html, "lxml")
-        out["summary"] = [li.get_text(" ", strip=True) for li in s.select("#bizSummaryContent li")]
-        ind = s.select_one("p.stxt_group span.stxt1")
-        out["industry"] = ind.get_text(" ", strip=True) if ind else None
-        # 투자의견 컨센서스 표
-        cons = s.select_one("#svdMainGrid9 table")
+        out["summary"] = [li.get_text(" ", strip=True) for li in s.select(".cmp_comment li, ul.dot_cmp li")][:4]
+        txt = s.select_one("#pArea") or s.select_one(".cmp-table")
+        t = txt.get_text(" ", strip=True) if txt else ""
+        m = re.search(r"WICS\s*:\s*([^\s].*?)\s+EPS", t)
+        out["industry"] = m.group(1).strip() if m else None
+        m = re.search(r"업종PER\s*([\d\.,\-]+)", t)
+        out["sector_per"] = to_num(m.group(1)) if m else None
+        m = re.search(r"기준\s*:\s*(\d{4}\.\d{2}\.\d{2})", s.get_text(" ", strip=True))
+        out["asof"] = m.group(1) if m else None
+        cons = s.select_one("#cTB15")
         if cons:
-            tds = [td.get_text(strip=True) for td in cons.select("tbody td")]
-            if len(tds) >= 5:
-                out["consensus"] = {"opinion": to_num(tds[0]), "target": to_num(tds[1]),
-                                    "eps": to_num(tds[2]), "per": to_num(tds[3]), "n": to_num(tds[4])}
-    html = http_get("https://comp.fnguide.com/SVO2/ASP/SVD_Corp.asp",
-                    params={"pGB": 1, "gicode": f"A{code}", "MenuYn": "Y", "stkGb": 701}, encoding="utf-8")
+            tds = [td.get_text(strip=True) for td in cons.select("tr td")]
+            nums = [to_num(x) for x in tds]
+            if len(nums) >= 5 and any(n is not None for n in nums[:5]):
+                out["consensus"] = {"opinion": nums[0], "target": nums[1], "eps": nums[2], "per": nums[3], "n": nums[4]}
+    html = http_get(f"{WISE}/c1020001.aspx", params={"cmp_cd": code}, encoding="utf-8", timeout=30)
     if html:
         s = BeautifulSoup(html, "lxml")
-        for h in s.find_all(string=re.compile("제품별 매출구성|주요제품 매출구성|매출구성")):
-            tbl = h.find_parent().find_next("table") if h.find_parent() else None
-            if not tbl:
+        for tbl in s.select("table"):
+            label = (tbl.get("summary") or "") + " " + (tbl.find("caption").get_text() if tbl.find("caption") else "")
+            if "매출" not in label or "구성" not in label:
                 continue
             for tr in tbl.select("tbody tr"):
                 cells = [c.get_text(" ", strip=True) for c in tr.select("th, td")]
-                if len(cells) >= 2 and to_num(cells[-1]) is not None:
+                if len(cells) >= 2 and to_num(cells[-1]) is not None and cells[0]:
                     out["sales_mix"].append({"item": cells[0], "pct": to_num(cells[-1])})
             if out["sales_mix"]:
                 break

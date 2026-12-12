@@ -199,6 +199,7 @@
     $("#themeNote").textContent = `네이버 증권 테마 ${state.themes.length}개 · ${state.meta.updated_at.slice(5)} 기준 · 종목을 누르면 상세`;
     $("#themeList").innerHTML = t.slice(0, 30).map((x) => `<div class="card theme-card" style="cursor:default">
       <div class="card-head"><div class="nm" style="font-size:17px">${esc(x.name)}</div><span class="pill ${cls(x.chg_pct)}">${pct(x.chg_pct)}</span></div>
+      ${x.desc ? `<p class="muted small" style="line-height:1.5">${esc(x.desc.length > 120 ? x.desc.slice(0, 120) + "…" : x.desc)}</p>` : ""}
       <div class="chips stocks">${x.stocks.slice(0, 12).map((s) => `<span class="c" data-open="${s.code}" data-name="${esc(s.name)}" style="cursor:pointer">${esc(s.name)}</span>`).join("")}</div></div>`).join("")
       || `<div class="empty">테마 데이터가 없습니다.</div>`;
   }
@@ -428,7 +429,7 @@
       <div class="box"><div class="bt">데이터 출처</div><ul>
         <li>공시 레이더·재무제표·주식수·CB/BW/유상증자: DART OpenAPI (금융감독원)만 사용</li>
         <li>시세·차트·외국인/기관 수급·테마·업종: 네이버 증권</li>
-        <li>기업개요·매출구성·컨센서스: FnGuide</li>
+        <li>기업개요·업종PER·컨센서스: FnGuide(와이즈리포트 제공)</li>
         <li>뉴스: 네이버 증권 종목뉴스 / Google 뉴스</li></ul></div>
       <p class="note">투자 참고용 정보이며 투자 권유가 아닙니다. 데이터 지연·오류가 있을 수 있으니 중요한 판단 전에 원문을 확인하세요.</p>`;
     $("#info").hidden = false;

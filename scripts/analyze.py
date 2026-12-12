@@ -324,7 +324,9 @@ def build_report(s):
         L.append(item(F, "네이버 증권 테마 편입 내역 없음", S["naver_theme"]))
     up = s.get("upjong") or {}
     if up.get("chg_pct") is not None:
-        L.append(item(F, f"동일업종({s.get('upjong_name')}) 오늘 등락률 {fmt_pct(up['chg_pct'])}", S["naver_upjong"]))
+        L.append(item(F, f"동일업종({s.get('upjong_name')}) 등락률 {fmt_pct(up['chg_pct'])} (상승 {up.get('rise')}·하락 {up.get('fall')}종목)", S["naver_upjong"]))
+    if fg.get("industry"):
+        L.append(item(F, f"FnGuide 산업분류(WICS): {fg['industry']}", S["fnguide"]))
     cons = fg.get("consensus")
     if cons and cons.get("eps"):
         L.append(item(O, f"증권사 컨센서스: 목표주가 {cons['target']:,.0f}원, 추정 EPS {cons['eps']:,.0f}원, 추정 PER {cons['per'] or '-'}배 ({cons.get('n') or '-'}개 기관)", S["fnguide"]))
@@ -338,6 +340,8 @@ def build_report(s):
     if peers:
         for p in peers:
             L.append(item(F, f"{p['name']}: 등락 {fmt_pct(p.get('chg_pct'))}, 시총 {fmt_won(p.get('mcap'))}, PER {p.get('per') or '-'}, PBR {p.get('pbr') or '-'}", S["naver"]))
+        if fg.get("sector_per"):
+            L.append(item(F, f"업종 PER(FnGuide WICS 기준) {fg['sector_per']}배", S["fnguide"]))
         pers = [p["per"] for p in peers if p.get("per") and p["per"] > 0]
         if pers and fin and fin.get("per"):
             med = st.median(pers)

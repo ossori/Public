@@ -100,11 +100,10 @@ def peers_from(integ, upj, code):
     for p in (integ or {}).get("industryCompareInfo", []) or []:
         pc = p.get("itemCode")
         if pc and pc != code:
-            out.append({"code": pc, "name": p.get("stockName"), "chg_pct": to_num(p.get("fluctuationsRatio")),
-                        "mcap": parse_kr_money(p.get("marketValue")) if isinstance(p.get("marketValue"), str) else None})
+            out.append({"code": pc, "name": p.get("stockName"), "chg_pct": to_num(p.get("fluctuationsRatio")), "mcap": None})
     if not out and upj:
         cand = sorted([s for s in upj.get("stocks", []) if s.get("code") and s["code"] != code],
-                      key=lambda s: -(s.get("amount_mil") or 0))[:5]
+                      key=lambda s: -(s.get("mcap") or 0))[:5]
         out = [{"code": s["code"], "name": s["name"], "chg_pct": s.get("chg_pct"), "mcap": None} for s in cand]
     return out[:5]
 
@@ -127,12 +126,12 @@ def integ_cached(code):
 
 def stock_detail(code, name, corp_map, theme_idx, radar_by_code, today):
     S = {
-        "naver": src("네이버 증권", f"https://finance.naver.com/item/main.naver?code={code}"),
-        "naver_flow": src("네이버 증권 외국인·기관", f"https://finance.naver.com/item/frgn.naver?code={code}"),
-        "naver_chart": src("네이버 증권 일봉", f"https://finance.naver.com/item/sise.naver?code={code}"),
-        "naver_theme": src("네이버 증권 테마", "https://finance.naver.com/sise/theme.naver"),
+        "naver": src("네이버 증권", f"https://m.stock.naver.com/domestic/stock/{code}/total"),
+        "naver_flow": src("네이버 증권 투자자별 매매동향", f"https://m.stock.naver.com/domestic/stock/{code}/investor"),
+        "naver_chart": src("네이버 증권 일봉", f"https://m.stock.naver.com/fchart/domestic/stock/{code}"),
+        "naver_theme": src("네이버 증권 테마", "https://m.stock.naver.com/domestic/theme"),
         "naver_upjong": src("네이버 증권 업종", None),
-        "fnguide": src("FnGuide 기업정보", f"https://comp.fnguide.com/SVO2/ASP/SVD_Main.asp?gicode=A{code}"),
+        "fnguide": src("FnGuide 기업정보(와이즈리포트)", f"https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd={code}"),
         "dart_fin": src("DART 정기보고서 재무제표(OpenAPI)", None),
         "dart_list": src("DART 공시목록", None),
         "rule": src("자본시장법 정기보고서 제출기한", None),
@@ -192,16 +191,11 @@ def stock_detail(code, name, corp_map, theme_idx, radar_by_code, today):
     # 테마·업종·동종
     s["themes"] = sorted(theme_idx.get(code, []), key=lambda t: -(t.get("chg_pct") or -999))
     S["naver_theme"]["asof"] = now_kst().strftime("%Y-%m-%d")
-    up_path = CACHE / "upjong_of" / f"{code}.json"
-    upo = load_json(up_path) if cache_fresh(up_path, 72) else None
-    if upo is None:
-        no, nm = market.upjong_of(code)
-        upo = {"no": no, "name": nm}
-        save_json(up_path, upo, compact=True)
-    s["upjong_name"] = upo.get("name")
-    s["upjong"] = market.upjong_detail(upo["no"]) if upo.get("no") else None
-    if upo.get("no"):
-        S["naver_upjong"]["url"] = f"https://finance.naver.com/sise/sise_group_detail.naver?type=upjong&no={upo['no']}"
+    ind = (integ or {}).get("industryCode")
+    s["upjong"] = market.upjong_detail(ind) if ind else None
+    s["upjong_name"] = (s["upjong"] or {}).get("name")
+    if ind:
+        S["naver_upjong"]["url"] = f"https://m.stock.naver.com/domestic/industry/{ind}"
         S["naver_upjong"]["asof"] = now_kst().strftime("%Y-%m-%d %H:%M")
     peers = peers_from(integ, s["upjong"], code)
     for p in peers:
@@ -212,7 +206,7 @@ def stock_detail(code, name, corp_map, theme_idx, radar_by_code, today):
             p["mcap"] = parse_kr_money(market.total_info(pj, "marketValue"))
     s["peers"] = peers
     s["fnguide"] = market.fnguide(code)
-    S["fnguide"]["asof"] = now_kst().strftime("%Y-%m-%d")
+    S["fnguide"]["asof"] = (s["fnguide"] or {}).get("asof")
     s["news"] = market.news(code, name)
     s["disclosures"] = radar_by_code.get(code, [])[:20]
     report, verdict = analyze.build_report(s)
@@ -278,7 +272,6 @@ def main():
         if d.get("code") and (d["risk"] in ("high", "mid") or d["date"] >= recent_cut):
             universe.append(d["code"])
             names.setdefault(d["code"], d["name"])
-    inv = {v["corp_name"]: k for k, v in corp_map.items()}
     for c in watch:
         if c not in names:
             names[c] = (corp_map.get(c) or {}).get("corp_name") or c
@@ -322,10 +315,10 @@ def main():
         }
 
     feed = {"rise": [feed_item(x, "up") for x in rise], "fall": [feed_item(x, "down") for x in fall],
-            "source": {"name": "네이버 증권 상승·하락 종목 / 종목 뉴스 / DART", "url": "https://finance.naver.com/sise/sise_rise.naver"}}
+            "source": {"name": "네이버 증권 상승·하락 종목 / 종목 뉴스 / DART", "url": "https://m.stock.naver.com/domestic/ranking/up"}}
 
     # 테마 (오늘 등락 상위·하위)
-    tl = [{"no": no, "name": t["name"], "chg_pct": t["chg_pct"],
+    tl = [{"no": no, "name": t["name"], "chg_pct": t["chg_pct"], "desc": t.get("desc"), "rise": t.get("rise"), "fall": t.get("fall"),
            "stocks": [{"code": x["code"], "name": x["name"], "has_detail": x["code"] in details} for x in t["stocks"]]}
           for no, t in th.items()]
     tl.sort(key=lambda t: -(t["chg_pct"] if t["chg_pct"] is not None else -999))
