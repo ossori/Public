@@ -22,7 +22,7 @@
     meta: null, feed: null, radar: [], themes: [], search: null,
     feedFilter: "all", feedSort: "pct", radarCat: "중요 전체", radarToday: false, radarQ: "", radarShown: 60,
     themeSort: "up", stockCache: {},
-    watch: JSON.parse(localStorage.getItem("osori.watch") || "[]"),
+    watch: JSON.parse(localStorage.getItem("osori.watch") || "null"),
   };
 
   // ---------------------------------------------------------------- 테마(다크모드)
@@ -38,6 +38,12 @@
     try {
       const [meta, feed, radar, themes] = await Promise.all([get("meta.json"), get("feed.json"), get("radar.json"), get("themes.json")]);
       Object.assign(state, { meta, feed, radar, themes }); state.stockCache = {};
+      if (state.watch === null) { // 처음 접속: 기본 관심종목 목록 사용
+        state.watch = (meta.watchlist || []).map((w) => w.code);
+        const names = JSON.parse(localStorage.getItem("osori.names") || "{}");
+        (meta.watchlist || []).forEach((w) => (names[w.code] = w.name));
+        localStorage.setItem("osori.names", JSON.stringify(names));
+      }
       renderAll();
     } catch (e) {
       $("#feedList").innerHTML = `<div class="empty">아직 데이터가 없습니다.<br>첫 자동 수집이 끝나면 표시됩니다.</div>`;
@@ -60,9 +66,9 @@
   }));
 
   // ---------------------------------------------------------------- 관심종목
-  const isWatched = (c) => state.watch.includes(c);
+  const isWatched = (c) => (state.watch || []).includes(c);
   function toggleWatch(c, name) {
-    state.watch = isWatched(c) ? state.watch.filter((x) => x !== c) : [...state.watch, c];
+    state.watch = isWatched(c) ? state.watch.filter((x) => x !== c) : [...(state.watch || []), c];
     const names = JSON.parse(localStorage.getItem("osori.names") || "{}"); names[c] = name;
     localStorage.setItem("osori.names", JSON.stringify(names));
     localStorage.setItem("osori.watch", JSON.stringify(state.watch));
@@ -207,7 +213,7 @@
   // ---------------------------------------------------------------- 관심종목 탭
   function renderWatch() {
     const names = JSON.parse(localStorage.getItem("osori.names") || "{}");
-    if (!state.watch.length) { $("#watchList").innerHTML = `<div class="empty">아직 관심종목이 없습니다.<br>카드의 ☆를 눌러 추가하세요.</div>`; return; }
+    if (!state.watch || !state.watch.length) { $("#watchList").innerHTML = `<div class="empty">아직 관심종목이 없습니다.<br>카드의 ☆를 눌러 추가하세요.</div>`; return; }
     $("#watchList").innerHTML = state.watch.map((c) => {
       const i = state.meta && state.meta.index[c];
       const ds = state.radar.filter((d) => d.code === c).slice(0, 2);

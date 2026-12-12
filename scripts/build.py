@@ -346,6 +346,7 @@ def main():
         "counts": {"rise": len(rise), "fall": len(fall), "radar": len(radar), "details": len(details)},
         "elapsed_sec": round(time.time() - t0), "dart_key": bool(dart.KEY),
         "index": {c: summarize_for_index(s) for c, s in details.items()},
+        "watchlist": [{"code": c, "name": names.get(c, c)} for c in watch],
         "log_tail": LOG[-30:],
     }
     save_json(DATA / "feed.json", feed, compact=True)
