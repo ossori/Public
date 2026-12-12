@@ -9,7 +9,7 @@ on:
     paths: ["site/**", "scripts/**", "watchlist.txt", ".github/workflows/**"]
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -52,6 +52,16 @@ jobs:
             cache
             site/data
           key: osori-${{ github.run_id }}
+      - name: 최신 데이터 스냅샷 (data 브랜치, 기록 없이 덮어씀)
+        if: always()
+        run: |
+          mkdir -p /tmp/snap && cp -r site/data/. /tmp/snap/ 2>/dev/null || true
+          cd /tmp/snap && rm -rf stocks_sample && mkdir stocks_sample
+          ls stocks 2>/dev/null | head -5 | xargs -I{} cp stocks/{} stocks_sample/ 2>/dev/null || true
+          rm -rf stocks
+          git init -q -b data && git add -A
+          git -c user.name="osori-bot" -c user.email="osori-bot@users.noreply.github.com" commit -q -m "data $(date +%F_%H%M)" || exit 0
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data:data
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
