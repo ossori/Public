@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>오소리 공시</title>
+<meta name="description" content="직장인 주식 이슈 · DART공시 · 배당 3초 요약">
+<meta name="theme-color" content="#ffffff">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>오소리 공시</h1>
+    <p class="sub">직장인 주식 이슈 · DART공시 · 배당 3초 요약</p>
+  </div>
+  <div class="top-actions">
+    <button id="themeBtn" class="icon-btn" aria-label="다크 모드 전환" title="다크 모드">
+      <svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+    <button id="infoBtn" class="icon-btn" aria-label="정보 및 설정" title="정보">
+      <svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <!-- 이슈 피드 -->
+  <section id="tab-feed" class="tab active">
+    <div class="seg3" id="feedSeg">
+      <button data-f="all" class="on">전체 <b id="cAll">-</b></button>
+      <button data-f="up"><i class="dot up"></i>상승 이슈 <b id="cUp">-</b></button>
+      <button data-f="down"><i class="dot down"></i>하락 이슈 <b id="cDown">-</b></button>
+    </div>
+    <div class="row-between">
+      <div class="seg2" id="feedSort">
+        <button data-s="pct" class="on">등락률순</button>
+        <button data-s="time">최신순</button>
+      </div>
+      <span class="muted small" id="feedNote">불러오는 중…</span>
+    </div>
+    <div id="feedList" class="list"></div>
+  </section>
+
+  <!-- 공시 레이더 -->
+  <section id="tab-radar" class="tab">
+    <div class="radar-head">
+      <div>
+        <div class="title-line"><h2>DART 공시 레이더</h2><span class="chip-date" id="radarRange">12.01~</span></div>
+        <p class="muted">잡음 제외한 코스피·코스닥 중요 공시 분류</p>
+      </div>
+      <button class="icon-btn" id="refreshBtn" aria-label="새로고침" title="새로고침">
+        <svg viewBox="0 0 24 24" width="28" height="28"><path fill="currentColor" d="M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.8-4.2L13 11h7V4z"/></svg>
+      </button>
+    </div>
+    <div class="alert-grid">
+      <button class="alert red" data-cat="위험"><div class="alert-top"><span>⚠ 위험 신호</span><b id="aRisk">-</b></div><small>상폐·거래정지·불성실·감사의견</small></button>
+      <button class="alert amber" data-cat="자금조달"><div class="alert-top"><span>⚠ 자금조달 경보</span><b id="aFund">-</b></div><small>유상증자·CB·BW·EB</small></button>
+    </div>
+    <div class="cat-scroll" id="catChips"></div>
+    <div class="search-row">
+      <label class="search"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l5 5-1.4 1.4-5-5A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+        <input id="radarQ" type="search" placeholder="종목·공시 제목 검색" autocomplete="off"></label>
+      <button class="toggle" id="todayBtn">오늘만</button>
+    </div>
+    <p class="muted small" id="radarCount">주요 공시 00건 · 카드를 누르면 3초 핵심 요약이 열립니다.</p>
+    <div id="radarList" class="list"></div>
+    <button class="more" id="radarMore" hidden>더 보기</button>
+  </section>
+
+  <!-- 검색 · 테마 -->
+  <section id="tab-search" class="tab">
+    <label class="search big"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l5 5-1.4 1.4-5-5A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+      <input id="stockQ" type="search" placeholder="종목명 또는 종목코드 검색" autocomplete="off"></label>
+    <div id="searchResults" class="list"></div>
+    <div class="row-between"><h3>오늘의 테마</h3><div class="seg2" id="themeSort"><button data-s="up" class="on">강세</button><button data-s="down">약세</button></div></div>
+    <p class="muted small" id="themeNote"></p>
+    <div id="themeList" class="list"></div>
+  </section>
+
+  <!-- 관심종목 -->
+  <section id="tab-watch" class="tab">
+    <h2>관심종목</h2>
+    <p class="muted small">카드의 ☆ 버튼으로 추가한 종목이 이 기기에 저장됩니다.</p>
+    <div id="watchList" class="list"></div>
+  </section>
+</main>
+
+<nav class="bottom">
+  <button data-tab="feed" class="on"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v16H4zM6 8v3h5V8zm7 0v3h5V8zm-7 5v5h5v-5zm7 0v5h5v-5z"/></svg>이슈 피드</button>
+  <button data-tab="radar"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10h-2a8 8 0 1 1-8-8zm0 4a6 6 0 1 0 6 6h-2a4 4 0 1 1-4-4zm0 4a2 2 0 1 0 2 2h-2z"/></svg>공시 레이더</button>
+  <button data-tab="search"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l5 5-1.4 1.4-5-5A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>검색 · 테마</button>
+  <button data-tab="watch"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 2h12v20l-6-4-6 4z"/></svg>관심종목</button>
+</nav>
+
+<!-- 3초 요약 바텀시트 -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet-body" role="dialog" aria-modal="true">
+    <div class="grab" data-close></div>
+    <div id="sheetContent"></div>
+  </div>
+</div>
+
+<!-- 종목 상세 -->
+<div id="detail" class="detail" hidden>
+  <div class="detail-bar">
+    <button class="icon-btn" id="detailBack" aria-label="뒤로">
+      <svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M15.4 4.6 8 12l7.4 7.4-1.4 1.4L5.2 12 14 3.2z"/></svg></button>
+    <span id="detailTitle">종목 상세</span>
+    <span></span>
+  </div>
+  <div id="detailContent" class="detail-content"></div>
+</div>
+
+<div id="info" class="sheet" hidden>
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet-body"><div class="grab" data-close></div><div id="infoContent"></div></div>
+</div>
+
+<div id="tip" class="tip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

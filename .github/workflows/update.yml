@@ -1,0 +1,59 @@
+name: 오소리 공시 데이터 갱신
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # 30분마다 (GitHub 사정에 따라 몇 분 늦을 수 있음)
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/**", "watchlist.txt", ".github/workflows/**"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: osori-update
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 이전 캐시 복원 (재무제표·요약·테마)
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            cache
+            site/data
+          key: osori-${{ github.run_id }}
+          restore-keys: osori-
+      - name: 데이터 수집
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          TZ: Asia/Seoul
+        run: python scripts/build.py
+      - name: 캐시 저장
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            cache
+            site/data
+          key: osori-${{ github.run_id }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
