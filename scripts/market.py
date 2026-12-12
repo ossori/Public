@@ -211,15 +211,26 @@ def upjong_detail(no):
 
 # ---------------------------------------------------------------- 기업개요·매출구성·컨센서스 (FnGuide 데이터, 와이즈리포트 제공)
 WISE = "https://navercomp.wisereport.co.kr/v2/company"
+_wise = {"fails": 0, "fetched": 0}
+WISE_MAX_PER_RUN = 70
 
 
 def fnguide(code):
+    """기업개요 등. 응답이 느린 사이트라 회당 수집 수·연속 실패를 제한하고 이전 캐시를 우선 사용."""
     path = CACHE / "fnguide" / f"{code}.json"
-    if cache_fresh(path, 20):
-        return load_json(path)
+    old = load_json(path)
+    if old is not None and (cache_fresh(path, 20) or _wise["fails"] >= 5 or _wise["fetched"] >= WISE_MAX_PER_RUN):
+        return old
+    if _wise["fails"] >= 5 or _wise["fetched"] >= WISE_MAX_PER_RUN:
+        return None
+    _wise["fetched"] += 1
     out = {"summary": [], "sales_mix": [], "consensus": None, "industry": None, "sector_per": None,
            "asof": None, "url": f"{WISE}/c1010001.aspx?cmp_cd={code}"}
-    html = http_get(f"{WISE}/c1010001.aspx", params={"cmp_cd": code}, encoding="utf-8", timeout=30)
+    html = http_get(f"{WISE}/c1010001.aspx", params={"cmp_cd": code}, encoding="utf-8", timeout=12, retries=1)
+    if not html:
+        _wise["fails"] += 1
+        return old
+    _wise["fails"] = 0
     if html:
         s = BeautifulSoup(html, "lxml")
         out["summary"] = [li.get_text(" ", strip=True) for li in s.select(".cmp_comment li, ul.dot_cmp li")][:4]
@@ -237,7 +248,7 @@ def fnguide(code):
             nums = [to_num(x) for x in tds]
             if len(nums) >= 5 and any(n is not None for n in nums[:5]):
                 out["consensus"] = {"opinion": nums[0], "target": nums[1], "eps": nums[2], "per": nums[3], "n": nums[4]}
-    html = http_get(f"{WISE}/c1020001.aspx", params={"cmp_cd": code}, encoding="utf-8", timeout=30)
+    html = http_get(f"{WISE}/c1020001.aspx", params={"cmp_cd": code}, encoding="utf-8", timeout=12, retries=1)
     if html:
         s = BeautifulSoup(html, "lxml")
         for tbl in s.select("table"):

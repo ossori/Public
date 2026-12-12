@@ -16,7 +16,7 @@ from common import (CACHE, DATA, ROOT, LOG, cache_fresh, http_json, load_json, l
 RADAR_START = os.environ.get("RADAR_START", "20261201")
 MOVERS_PER_SIDE = int(os.environ.get("MOVERS_PER_SIDE", "30"))
 MAX_UNIVERSE = int(os.environ.get("MAX_UNIVERSE", "260"))
-NEW_SUMMARIES_PER_RUN = int(os.environ.get("NEW_SUMMARIES_PER_RUN", "250"))
+NEW_SUMMARIES_PER_RUN = int(os.environ.get("NEW_SUMMARIES_PER_RUN", "200"))
 
 
 def parse_kr_money(s):
@@ -284,14 +284,26 @@ def main():
     log(f"상세 분석 대상 {len(uni)}종목")
 
     details = {}
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        futs = {ex.submit(stock_detail, c, names.get(c, c), corp_map, theme_idx, radar_by_code, today): c for c in uni}
+    budget_end = t0 + int(os.environ.get("TIME_BUDGET_SEC", "780"))
+
+    def guarded(c):
+        if time.time() > budget_end:
+            old = load_json(DATA / "stocks" / f"{c}.json")
+            if old:
+                return old
+            raise TimeoutError("시간 예산 초과로 건너뜀")
+        return stock_detail(c, names.get(c, c), corp_map, theme_idx, radar_by_code, today)
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        futs = {ex.submit(guarded, c): c for c in uni}
         for f in as_completed(futs):
             c = futs[f]
             try:
                 s = f.result()
                 details[c] = s
                 save_json(DATA / "stocks" / f"{c}.json", s, compact=True)
+            except TimeoutError:
+                pass
             except Exception:  # noqa: BLE001
                 log(f"종목 {c} 실패: {traceback.format_exc(limit=2)}")
 
