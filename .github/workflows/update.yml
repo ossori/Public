@@ -63,6 +63,14 @@ jobs:
           git init -q -b data && git add -A
           git -c user.name="osori-bot" -c user.email="osori-bot@users.noreply.github.com" commit -q -m "data $(date +%F_%H%M)" || exit 0
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data:data
+      - name: 예약 실행 유지 (60일 무활동 시 GitHub가 예약을 멈추는 것 방지, 매주 월요일 1회)
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(TZ=Asia/Seoul date +%u%H)" = "103" ] && [ "$(TZ=Asia/Seoul date +%M)" -lt 30 ]; then
+            date -u +%FT%TZ > .keepalive
+            git add .keepalive
+            git -c user.name="osori-bot" -c user.email="osori-bot@users.noreply.github.com" commit -qm "keepalive" && git push -q
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
