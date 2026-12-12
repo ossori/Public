@@ -43,7 +43,9 @@ jobs:
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
           TZ: Asia/Seoul
-        run: python scripts/build.py
+        run: |
+          python scripts/probe.py || true
+          python scripts/build.py
       - name: 캐시 저장
         if: always()
         uses: actions/cache/save@v4
