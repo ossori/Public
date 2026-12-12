@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
-    paths: ["site/**", "scripts/**", "watchlist.txt", ".github/workflows/**"]
+    paths: ["site/**", "scripts/build.py", "scripts/common.py", "scripts/dart.py", "scripts/market.py", "scripts/analyze.py", "watchlist.txt", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -44,7 +44,6 @@ jobs:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
           TZ: Asia/Seoul
         run: |
-          python scripts/probe.py || true
           python scripts/build.py
       - name: 캐시 저장
         if: always()

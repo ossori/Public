@@ -1,24 +1,39 @@
-"""수집 대상 페이지 응답 진단 (debug). site/data/_probe.json 에 저장."""
-import json, requests
+"""수집 엔드포인트 진단 (debug). probe 결과를 site/data/_probe.json 에 저장."""
+import json, re, requests
 from common import UA, DATA
+H = {"User-Agent": UA, "Referer": "https://m.stock.naver.com/"}
 urls = {
- "rise": "https://finance.naver.com/sise/sise_rise.naver?sosok=0",
- "frgn": "https://finance.naver.com/item/frgn.naver?code=005930&page=1",
- "theme": "https://finance.naver.com/sise/theme.naver?page=1",
- "main": "https://finance.naver.com/item/main.naver?code=005930",
- "fng": "https://comp.fnguide.com/SVO2/ASP/SVD_Main.asp?pGB=1&gicode=A005930&MenuYn=Y&stkGb=701",
- "integ": "https://m.stock.naver.com/api/stock/005930/integration",
+ "up_kospi": "https://m.stock.naver.com/api/stocks/up/KOSPI?page=1&pageSize=5",
+ "down_kosdaq": "https://m.stock.naver.com/api/stocks/down/KOSDAQ?page=1&pageSize=5",
+ "trend": "https://m.stock.naver.com/api/stock/005930/trend?pageSize=3",
+ "theme_list": "https://m.stock.naver.com/api/stocks/theme?page=1&pageSize=3",
+ "theme_one": "https://m.stock.naver.com/api/stocks/theme/1?page=1&pageSize=3",
+ "industry_list": "https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=3",
+ "industry_one": "https://m.stock.naver.com/api/stocks/industry/278?page=1&pageSize=3",
+ "integ_tail": "https://m.stock.naver.com/api/stock/005930/integration",
+ "finance_q": "https://m.stock.naver.com/api/stock/005930/finance/quarter",
+ "overview": "https://m.stock.naver.com/api/stock/005930/overview",
+ "wise_c1010001": "https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd=005930",
+ "fng_new": "https://comp.fnguide.com/SVO2/ASP/SVD_Main.asp?pGB=1&gicode=A005930",
+ "wcomp": "https://wcomp.fnguide.com/SVO2/ASP/SVD_Main.asp?pGB=1&gicode=A005930",
+ "stocknaver_theme": "https://stock.naver.com/market/stock/kr/theme",
 }
 out = {}
 for k, u in urls.items():
     try:
-        r = requests.get(u, headers={"User-Agent": UA, "Referer": "https://finance.naver.com"}, timeout=20)
-        body = r.content
-        out[k] = {"status": r.status_code, "url": r.url, "ctype": r.headers.get("content-type"), "len": len(body),
-                  "head": body[:1500].decode("utf-8", "replace"),
-                  "has_type2": b"type_2" in body, "has_tltle": b"tltle" in body, "has_type5": b"type_5" in body}
-        if k == "integ":
-            out[k]["head"] = body[:6000].decode("utf-8", "replace")
+        r = requests.get(u, headers=H, timeout=20)
+        b = r.content.decode("utf-8", "replace")
+        o = {"status": r.status_code, "url": r.url, "len": len(b)}
+        if k == "integ_tail":
+            o["head"] = b[6000:12000]
+        elif k == "stocknaver_theme":
+            o["apis"] = sorted(set(re.findall(r'https?://[a-z\.\-]*naver\.com/[A-Za-z0-9_/\-\.\{\}]*api[A-Za-z0-9_/\-\.\{\}]*', b)))[:80]
+            o["next"] = re.findall(r'self\.__next_f\.push\(\[1,"(.{0,1500})', b)[:3]
+        elif k == "wise_c1010001":
+            i = b.find("기업개요"); o["head"] = b[:300]; o["mid"] = b[i-200:i+2500] if i >= 0 else None
+        else:
+            o["head"] = b[:1800]
+        out[k] = o
     except Exception as e:
         out[k] = {"err": str(e)}
 DATA.mkdir(parents=True, exist_ok=True)
