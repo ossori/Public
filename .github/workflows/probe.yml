@@ -13,6 +13,6 @@ jobs:
       - run: pip install requests
       - run: python scripts/probe.py
       - run: |
-          cd site/data && git init -q -b probe && git add _probe.json
+          cd site/data && git init -q -b probe && git add _probe
           git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm probe
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" probe:probe
