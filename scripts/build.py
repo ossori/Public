@@ -1,4 +1,4 @@
-"""오소리 공시 데이터 빌드: 30분마다 실행 → site/data/*.json 생성."""
+"""오소리 국장 레이더 데이터 빌드: 20분마다 실행 → site/data/*.json 생성."""
 import datetime as dt
 import os
 import re
