@@ -241,6 +241,11 @@ def main():
     log(f"상장사 고유번호 {len(corp_map)}개")
 
     radar = build_radar(corp_map, today) if dart.KEY else []
+    if dart.DOWN:  # DART 접속 실패 시 지난 실행의 레이더를 유지 (빈 화면 방지)
+        prev = load_json(DATA / "radar.json", []) or []
+        if len(prev) > len(radar):
+            log(f"DART 접속 실패로 지난 공시 레이더 {len(prev)}건을 유지합니다")
+            radar = prev
     radar_by_code = {}
     for d in radar:
         if d.get("code"):
