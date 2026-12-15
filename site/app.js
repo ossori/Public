@@ -43,7 +43,15 @@
         const names = JSON.parse(localStorage.getItem("osori.names") || "{}");
         (meta.watchlist || []).forEach((w) => (names[w.code] = w.name));
         localStorage.setItem("osori.names", JSON.stringify(names));
+      } else if (localStorage.getItem("osori.watchV") !== "2") {
+        // 예전 버전은 새 종목을 맨 아래에 붙였음 → 한 번만 순서 정리: 새로 추가한 종목을 위로, 기본 목록은 아래로
+        const defs = new Set((meta.watchlist || []).map((w) => w.code));
+        let last = -1; state.watch.forEach((c, i) => { if (defs.has(c)) last = i; });
+        const head = state.watch.slice(0, last + 1), tail = state.watch.slice(last + 1).reverse();
+        state.watch = [...head.filter((c) => !defs.has(c)), ...tail, ...head.filter((c) => defs.has(c))];
+        localStorage.setItem("osori.watch", JSON.stringify(state.watch));
       }
+      localStorage.setItem("osori.watchV", "2");
       renderAll();
     } catch (e) {
       $("#feedList").innerHTML = `<div class="empty">아직 데이터가 없습니다.<br>첫 자동 수집이 끝나면 표시됩니다.</div>`;
