@@ -53,7 +53,9 @@ def http_get(url, params=None, headers=None, encoding=None, retries=3, timeout=2
         except requests.RequestException as e:  # noqa: PERF203
             last = str(e)
         time.sleep(1.0 + i)
-    log(f"GET 실패 {url} {params or ''}: {last}")
+    safe = {k: ("***" if "key" in k.lower() else v) for k, v in (params or {}).items()}
+    last = re.sub(r"(crtfc_key=)[^&\s']+", r"\1***", str(last))
+    log(f"GET 실패 {url} {safe or ''}: {last}")
     return None
 
 

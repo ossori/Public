@@ -19,6 +19,7 @@ DAILY_CAP = int(os.environ.get("DART_DAILY_CAP", "15000"))
 _COUNT_PATH = CACHE / "dart_calls.json"
 _count = {"date": None, "n": 0, "run": 0, "capped": False}
 LAST_STATUS = None
+DOWN = False  # 이번 실행 중 DART 접속 실패 → 남은 DART 호출 생략 (시간 낭비 방지)
 
 
 def _budget_ok():
@@ -45,13 +46,16 @@ def save_call_count():
 
 
 def _call(endpoint, **params):
-    global LAST_STATUS
+    global LAST_STATUS, DOWN
     LAST_STATUS = None
-    if not _budget_ok():
+    if DOWN or not _budget_ok():
         return None
     params["crtfc_key"] = KEY
     j = http_json(f"{API}/{endpoint}", params=params)
     if not j:
+        if not DOWN:
+            log("DART 접속 실패: 이번 실행의 나머지 DART 호출은 건너뛰고 이전 데이터를 사용합니다")
+        DOWN = True
         return None
     status = LAST_STATUS = j.get("status")
     if status == "000":
@@ -69,8 +73,11 @@ def corp_codes():
         return load_json(path, {})
     if not _budget_ok():
         return load_json(path, {}) or {}
+    global DOWN
     raw = http_get(f"{API}/corpCode.xml", params={"crtfc_key": KEY}, binary=True, timeout=60)
     if not raw:
+        DOWN = True
+        log("DART 접속 실패(고유번호): 이번 실행의 DART 호출은 건너뜁니다")
         return load_json(path, {})
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
@@ -244,7 +251,7 @@ _TAG = re.compile(r"<[^>]+>")
 
 def document_keyvals(rcept_no, limit=8):
     """공시 원문(XML)의 표에서 '항목: 값' 쌍을 추출 (DART 원문만 사용)."""
-    if not _budget_ok():
+    if DOWN or not _budget_ok():
         return None
     raw = http_get(f"{API}/document.xml", params={"crtfc_key": KEY, "rcept_no": rcept_no},
                    binary=True, timeout=40)
