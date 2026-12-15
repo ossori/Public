@@ -88,19 +88,20 @@ main { padding: 12px 16px; }
 .alert { text-align: left; border-radius: 18px; padding: 14px; border: 1.5px solid; }
 .alert.red { background: var(--risk-bg); border-color: var(--risk-line); color: var(--risk); }
 .alert.amber { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
-.alert-top { display: flex; justify-content: space-between; align-items: center; font-weight: 800; }
-.alert-top b { font-size: 24px; }
-.alert small { color: var(--ink2); display: block; margin-top: 6px; }
+.alert-top { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-weight: 800; }
+.alert-top span { font-size: 15px; white-space: nowrap; }
+.alert-top b { font-size: 26px; line-height: 1.15; white-space: nowrap; }
+.alert small { color: var(--ink2); display: block; margin-top: 4px; font-size: 12px; word-break: keep-all; }
 .cat-scroll { display: flex; gap: 8px; overflow-x: auto; margin-top: 12px; padding-bottom: 4px; scrollbar-width: none; }
 .cat-scroll button { flex: 0 0 auto; background: var(--card); border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 14px; text-align: left; min-width: 92px; }
 .cat-scroll button b { display: block; font-size: 22px; margin-top: 4px; }
 .cat-scroll button span { font-weight: 700; font-size: 14px; }
 .cat-scroll button.on { border-color: var(--accent); background: var(--accent-bg); }
 .search-row { display: flex; gap: 8px; margin-top: 12px; }
-.search { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--card); border: 1.5px solid var(--line); border-radius: 16px; padding: 0 14px; color: var(--muted); }
+.search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: var(--card); border: 1.5px solid var(--line); border-radius: 16px; padding: 0 14px; color: var(--muted); }
 .search input { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; font-size: 16px; padding: 14px 0; color: var(--ink); }
 .search.big { margin-top: 4px; }
-.toggle { border: 1.5px solid var(--line); border-radius: 12px; padding: 0 16px; font-weight: 700; background: var(--card); color: var(--ink2); }
+.toggle { flex: none; white-space: nowrap; border: 1.5px solid var(--line); border-radius: 12px; padding: 0 16px; font-weight: 700; background: var(--card); color: var(--ink2); }
 .toggle.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
 .cat { display: inline-block; border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 800; border: 1.5px solid; white-space: nowrap; }
 .cat.high { color: var(--risk); background: var(--risk-bg); border-color: var(--risk-line); }
