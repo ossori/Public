@@ -1,4 +1,4 @@
-/* 오소리 공시 — 정적 대시보드. 데이터는 GitHub Actions가 30분마다 data/*.json으로 갱신합니다. */
+/* 오소리 국장 레이더 — 정적 대시보드. 데이터는 GitHub Actions가 20분마다 data/*.json으로 갱신합니다. */
 (() => {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
@@ -68,7 +68,7 @@
   // ---------------------------------------------------------------- 관심종목
   const isWatched = (c) => (state.watch || []).includes(c);
   function toggleWatch(c, name) {
-    state.watch = isWatched(c) ? state.watch.filter((x) => x !== c) : [...(state.watch || []), c];
+    state.watch = isWatched(c) ? state.watch.filter((x) => x !== c) : [c, ...(state.watch || [])]; // 새로 추가한 종목이 맨 위
     const names = JSON.parse(localStorage.getItem("osori.names") || "{}"); names[c] = name;
     localStorage.setItem("osori.names", JSON.stringify(names));
     localStorage.setItem("osori.watch", JSON.stringify(state.watch));
@@ -236,7 +236,7 @@
     if (!s) { try { s = await get(`stocks/${code}.json`); state.stockCache[code] = s; } catch { s = null; } }
     if (!s) {
       $("#detailContent").innerHTML = `<div class="empty">이 종목은 이번 갱신의 상세 분석 대상에 들어있지 않습니다.<br>
-        (상세 분석은 오늘의 상승·하락 종목, 최근 중요 공시 종목, 등록된 관심종목 목록을 대상으로 30분마다 만들어집니다.)<br><br>
+        (상세 분석은 오늘의 상승·하락 종목, 최근 중요 공시 종목, 등록된 관심종목 목록을 대상으로 20분마다 만들어집니다.)<br><br>
         <a href="https://finance.naver.com/item/main.naver?code=${code}" target="_blank" rel="noopener">네이버 증권에서 보기 ↗</a> ·
         <a href="https://dart.fss.or.kr/dsab007/main.do?option=corp&textCrpNm=${encodeURIComponent(name || code)}" target="_blank" rel="noopener">DART 공시 보기 ↗</a></div>`;
       return;
@@ -426,10 +426,10 @@
   // ---------------------------------------------------------------- 정보
   $("#infoBtn").onclick = () => {
     const m = state.meta || {};
-    $("#infoContent").innerHTML = `<h3>오소리 공시 안내</h3>
+    $("#infoContent").innerHTML = `<h3>오소리 국장 레이더 안내</h3>
       <div class="box"><div class="kv">
         <div><div class="k">마지막 데이터 갱신</div><div class="v">${esc(m.updated_at || "-")} (KST)</div></div>
-        <div><div class="k">자동 갱신</div><div class="v">30분마다 (GitHub Actions)</div></div>
+        <div><div class="k">자동 갱신</div><div class="v">20분마다 (GitHub Actions)</div></div>
         <div><div class="k">이번 갱신 규모</div><div class="v">${m.counts ? `상승 ${m.counts.rise} · 하락 ${m.counts.fall} · 중요 공시 ${m.counts.radar} · 상세 분석 ${m.counts.details}종목` : "-"}</div></div>
       </div></div>
       <div class="box"><div class="bt">데이터 출처</div><ul>
