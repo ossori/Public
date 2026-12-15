@@ -57,6 +57,10 @@
   function renderAll() { renderFeed(); renderRadar(); renderThemes(); renderWatch(); }
 
   // ---------------------------------------------------------------- 탭
+  // 노션 리포트(비공개) 탭: 주인 기기에서만 표시. 주소 끝에 ?me=1 로 한 번 열면 이 기기에 저장, ?me=0 이면 숨김.
+  const q = new URLSearchParams(location.search);
+  if (q.has("me")) { localStorage.setItem("osori.reports", q.get("me") === "0" ? "0" : "1"); history.replaceState(null, "", location.pathname + location.hash); }
+  if (localStorage.getItem("osori.reports") === "1") $('nav.bottom button[data-tab="reports"]').hidden = false;
   $$("nav.bottom button").forEach((b) => (b.onclick = () => {
     $$("nav.bottom button").forEach((x) => x.classList.toggle("on", x === b));
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
