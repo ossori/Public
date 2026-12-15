@@ -1,4 +1,5 @@
 """DART OpenAPI 수집: 공시 목록, 주요사항 상세, 원문 요약, 재무제표."""
+import datetime as dt
 import io
 import os
 import re
@@ -6,19 +7,53 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 from common import (CACHE, http_get, http_json, load_json, save_json, cache_fresh,
-                    log, to_num)
+                    log, to_num, today_str)
 
 API = "https://opendart.fss.or.kr/api"
 KEY = os.environ.get("DART_API_KEY", "").strip()
 VIEWER = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo={}"
 
 
+# 하루 호출 한도(개인 키 약 20,000건) 보호: 오늘 호출 수를 캐시에 기록하고 상한을 넘으면 호출을 멈춤
+DAILY_CAP = int(os.environ.get("DART_DAILY_CAP", "15000"))
+_COUNT_PATH = CACHE / "dart_calls.json"
+_count = {"date": None, "n": 0, "run": 0, "capped": False}
+LAST_STATUS = None
+
+
+def _budget_ok():
+    """호출 1건을 기록. 오늘 상한을 넘었으면 False."""
+    day = today_str()
+    if _count["date"] != day:
+        saved = load_json(_COUNT_PATH, {}) or {}
+        _count.update(date=day, n=saved.get("n", 0) if saved.get("date") == day else 0)
+    if _count["n"] >= DAILY_CAP:
+        if not _count["capped"]:
+            log(f"DART 오늘 호출 {_count['n']}건으로 상한({DAILY_CAP}) 도달, 이번 실행은 DART 호출 생략")
+            _count["capped"] = True
+        return False
+    _count["n"] += 1
+    _count["run"] += 1
+    return True
+
+
+def save_call_count():
+    if _count["date"]:
+        save_json(_COUNT_PATH, {"date": _count["date"], "n": _count["n"]})
+        log(f"DART 호출: 이번 실행 {_count['run']}건, 오늘 누적 {_count['n']}건 (상한 {DAILY_CAP})")
+    return dict(_count)
+
+
 def _call(endpoint, **params):
+    global LAST_STATUS
+    LAST_STATUS = None
+    if not _budget_ok():
+        return None
     params["crtfc_key"] = KEY
     j = http_json(f"{API}/{endpoint}", params=params)
     if not j:
         return None
-    status = j.get("status")
+    status = LAST_STATUS = j.get("status")
     if status == "000":
         return j
     if status != "013":  # 013 = 조회된 데이터 없음
@@ -32,6 +67,8 @@ def corp_codes():
     path = CACHE / "corp_codes.json"
     if cache_fresh(path, 24):
         return load_json(path, {})
+    if not _budget_ok():
+        return load_json(path, {}) or {}
     raw = http_get(f"{API}/corpCode.xml", params={"crtfc_key": KEY}, binary=True, timeout=60)
     if not raw:
         return load_json(path, {})
@@ -98,21 +135,49 @@ def classify(report_nm):
     return None
 
 
-def disclosures(bgn_de, end_de):
-    """코스피(Y)·코스닥(K) 공시 전체 목록 (페이지 순회)."""
+def _day_list(day):
+    """하루치 코스피(Y)·코스닥(K) 공시 목록. 실패 시 None."""
     out = []
     for cls in ("Y", "K"):
         page = 1
         while True:
-            j = _call("list.json", bgn_de=bgn_de, end_de=end_de, corp_cls=cls,
+            j = _call("list.json", bgn_de=day, end_de=day, corp_cls=cls,
                       page_no=page, page_count=100)
             if not j:
-                break
+                if LAST_STATUS == "013":  # 그날 공시 없음 (주말·휴일)
+                    break
+                return None
             out.extend(j.get("list", []))
             if page >= int(j.get("total_page", 1)):
                 break
             page += 1
-    log(f"DART 공시 목록 {len(out)}건 ({bgn_de}~{end_de})")
+    return out
+
+
+def disclosures(bgn_de, end_de):
+    """기간 공시 목록. 지난 날짜는 다음 날 이후 한 번 받은 것을 캐시로 재사용하고,
+    오늘 공시만 매번 새로 받아 DART 호출 수를 줄임."""
+    out, fetched = [], 0
+    d = dt.datetime.strptime(bgn_de, "%Y%m%d").date()
+    end = dt.datetime.strptime(end_de, "%Y%m%d").date()
+    today = today_str()
+    while d <= end:
+        day = d.strftime("%Y%m%d")
+        path = CACHE / "dart_list" / f"{day}.json"
+        cached = load_json(path)
+        if cached and cached.get("fetched_on", "") > day:  # 그날이 끝난 뒤 받은 목록 = 확정
+            out.extend(cached["list"])
+        else:
+            lst = _day_list(day)
+            fetched += 1
+            if lst is None:
+                if cached:
+                    out.extend(cached["list"])
+            else:
+                save_json(path, {"fetched_on": today, "list": lst}, compact=True)
+                out.extend(lst)
+        d += dt.timedelta(days=1)
+    log(f"DART 공시 목록 {len(out)}건 ({bgn_de}~{end_de}, 새로 받은 날짜 {fetched}일)")
     return out
 
 
@@ -179,6 +244,8 @@ _TAG = re.compile(r"<[^>]+>")
 
 def document_keyvals(rcept_no, limit=8):
     """공시 원문(XML)의 표에서 '항목: 값' 쌍을 추출 (DART 원문만 사용)."""
+    if not _budget_ok():
+        return None
     raw = http_get(f"{API}/document.xml", params={"crtfc_key": KEY, "rcept_no": rcept_no},
                    binary=True, timeout=40)
     if not raw:

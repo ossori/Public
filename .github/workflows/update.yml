@@ -2,7 +2,7 @@ name: 오소리 국장 레이더 데이터 갱신
 
 on:
   schedule:
-    - cron: "*/20 * * * *"   # 20분마다 (GitHub 사정에 따라 몇 분 늦을 수 있음)
+    - cron: "*/10 * * * *"   # 10분마다 (GitHub 사정에 따라 몇 분 늦을 수 있음)
   workflow_dispatch: {}
   push:
     branches: [main]
@@ -66,7 +66,7 @@ jobs:
       - name: 예약 실행 유지 (60일 무활동 시 GitHub가 예약을 멈추는 것 방지, 매주 월요일 1회)
         if: github.event_name == 'schedule'
         run: |
-          if [ "$(TZ=Asia/Seoul date +%u%H)" = "103" ] && [ "$(TZ=Asia/Seoul date +%M)" -lt 20 ]; then
+          if [ "$(TZ=Asia/Seoul date +%u%H)" = "103" ] && [ "$(TZ=Asia/Seoul date +%M)" -lt 10 ]; then
             date -u +%FT%TZ > .keepalive
             git add .keepalive
             git -c user.name="osori-bot" -c user.email="osori-bot@users.noreply.github.com" commit -qm "keepalive" && git push -q
