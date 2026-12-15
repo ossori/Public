@@ -1,4 +1,4 @@
-"""오소리 국장 레이더 데이터 빌드: 20분마다 실행 → site/data/*.json 생성."""
+"""오소리 국장 레이더 데이터 빌드: 10분마다 실행 → site/data/*.json 생성."""
 import datetime as dt
 import os
 import re
@@ -340,11 +340,13 @@ def main():
     if not search:
         search = [{"c": k, "n": names.get(k, k), "d": 1} for k in details]
 
+    calls = dart.save_call_count() if dart.KEY else {}
     now = now_kst()
     meta = {
         "updated_at": now.strftime("%Y-%m-%d %H:%M"), "radar_from": RADAR_START, "radar_to": today_str(),
         "counts": {"rise": len(rise), "fall": len(fall), "radar": len(radar), "details": len(details)},
         "elapsed_sec": round(time.time() - t0), "dart_key": bool(dart.KEY),
+        "dart_calls": {"run": calls.get("run"), "today": calls.get("n")},
         "index": {c: summarize_for_index(s) for c, s in details.items()},
         "watchlist": [{"code": c, "name": names.get(c, c)} for c in watch],
         "log_tail": LOG[-30:],
