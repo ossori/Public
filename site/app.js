@@ -38,6 +38,7 @@
     try {
       const [meta, feed, radar, themes] = await Promise.all([get("meta.json"), get("feed.json"), get("radar.json"), get("themes.json")]);
       Object.assign(state, { meta, feed, radar, themes }); state.stockCache = {};
+      get("quotes.json").then((q) => { state.quotes = q; renderWatch(); }).catch(() => {});
       if (state.watch === null) { // 처음 접속: 기본 관심종목 목록 사용
         state.watch = (meta.watchlist || []).map((w) => w.code);
         const names = JSON.parse(localStorage.getItem("osori.names") || "{}");
@@ -226,12 +227,21 @@
   function renderWatch() {
     const names = JSON.parse(localStorage.getItem("osori.names") || "{}");
     if (!state.watch || !state.watch.length) { $("#watchList").innerHTML = `<div class="empty">아직 관심종목이 없습니다.<br>카드의 ☆를 눌러 추가하세요.</div>`; return; }
-    $("#watchList").innerHTML = state.watch.map((c) => {
+    const Q = (state.quotes && state.quotes.q) || {};
+    const missing = state.watch.filter((c) => !(state.meta && state.meta.index[c]));
+    const owner = new URLSearchParams(location.search).get("me") === "1";
+    const syncBtn = owner && missing.length
+      ? `<a class="sync-btn" target="_blank" rel="noopener" href="https://github.com/ossori/Public/issues/new?title=watchlist-sync&body=${encodeURIComponent(missing.join("\n"))}">📌 상세 데이터 없는 ${missing.length}종목 상세 분석에 반영</a>
+         <p class="muted small">GitHub 화면이 열리면 "Create"만 누르세요. 1~2분 뒤 상세 데이터가 채워집니다.</p>` : "";
+    $("#watchList").innerHTML = syncBtn + state.watch.map((c) => {
       const i = state.meta && state.meta.index[c];
+      const q = Q[c]; // [종목명, 시장, 현재가, 등락률]
+      if (!names[c] && q) names[c] = q[0];
+      const chg = i ? i.chg_pct : q ? q[3] : null;
       const ds = state.radar.filter((d) => d.code === c).slice(0, 2);
       return `<article class="card" data-open="${c}" data-name="${esc(names[c] || c)}"><div class="card-head"><div><div class="nm">${esc(names[c] || c)}</div>
-        <div class="meta">${c}${i ? ` · ${num(i.price)}원 · 52주 고점 대비 ${pct(i.from_high_pct)}` : " · 이번 갱신에 상세 데이터 없음"}</div></div>
-        <div style="display:flex;gap:4px;align-items:center">${i ? `<span class="pill ${cls(i.chg_pct)}">${pct(i.chg_pct)}</span>` : ""}${bmBtn(c, names[c] || c)}</div></div>
+        <div class="meta">${c}${i ? ` · ${num(i.price)}원 · 52주 고점 대비 ${pct(i.from_high_pct)}` : q ? ` · ${num(q[2])}원 · 상세 분석 대기` : " · 시세 불러오는 중"}</div></div>
+        <div style="display:flex;gap:4px;align-items:center">${chg != null ? `<span class="pill ${cls(chg)}">${pct(chg)}</span>` : ""}${bmBtn(c, names[c] || c)}</div></div>
         ${i && i.verdict ? `<div class="meta" style="margin-top:8px">저평가 판단: <b>${esc(i.verdict.valuation || "-")}</b> · 추세·수급: <b>${esc(i.verdict.momentum || "-")}</b></div>` : ""}
         ${ds.map((d) => `<div class="extra"><span class="tag">${esc(d.cat)}</span>${ymd(d.date)} ${esc(d.title)}</div>`).join("")}</article>`;
     }).join("");
@@ -247,7 +257,10 @@
     let s = state.stockCache[code];
     if (!s) { try { s = await get(`stocks/${code}.json`); state.stockCache[code] = s; } catch { s = null; } }
     if (!s) {
-      $("#detailContent").innerHTML = `<div class="empty">이 종목은 이번 갱신의 상세 분석 대상에 들어있지 않습니다.<br>
+      const q = state.quotes && state.quotes.q[code];
+      $("#detailContent").innerHTML = (q ? `<div class="panel" style="margin-bottom:12px"><h4>${esc(q[0])} <small>${esc(q[1])} · ${esc(state.quotes.src)} · ${esc(state.quotes.asof)} 기준</small></h4>
+        <div style="font-size:26px;font-weight:800">${num(q[2])}원 <span class="pill ${cls(q[3])}" style="font-size:15px">${pct(q[3])}</span></div></div>` : "") +
+        `<div class="empty">이 종목은 이번 갱신의 상세 분석 대상에 들어있지 않습니다.<br>
         (상세 분석은 오늘의 상승·하락 종목, 최근 중요 공시 종목, 등록된 관심종목 목록을 대상으로 10분마다 만들어집니다.)<br><br>
         <a href="https://finance.naver.com/item/main.naver?code=${code}" target="_blank" rel="noopener">네이버 증권에서 보기 ↗</a> ·
         <a href="https://dart.fss.or.kr/dsab007/main.do?option=corp&textCrpNm=${encodeURIComponent(name || code)}" target="_blank" rel="noopener">DART 공시 보기 ↗</a></div>`;

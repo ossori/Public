@@ -38,6 +38,25 @@ def movers(kind):
     return out
 
 
+def all_quotes():
+    """코스피·코스닥 전 종목 현재가·등락률 (네이버 증권 시가총액순 목록, 100개씩 페이지 순회).
+    상세 분석 대상이 아닌 관심종목도 가격·등락률을 보여주기 위함."""
+    out = {}
+    for market in ("KOSPI", "KOSDAQ"):
+        page = 1
+        while page <= 60:
+            j = http_json(f"{MS}/stocks/marketValue/{market}", params={"page": page, "pageSize": 100})
+            rows = (j or {}).get("stocks") or []
+            for x in rows:
+                # [종목명, 시장, 현재가, 등락률(%)]
+                out[x["itemCode"]] = [x.get("stockName"), "코스피" if market == "KOSPI" else "코스닥",
+                                      to_num(x.get("closePrice")), to_num(x.get("fluctuationsRatio"))]
+            if len(rows) < 100:
+                break
+            page += 1
+    return out
+
+
 # ---------------------------------------------------------------- 종목 기본
 def basic(code):
     return http_json(f"{MS}/stock/{code}/basic")

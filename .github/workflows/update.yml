@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
-    paths: ["site/**", "scripts/build.py", "scripts/common.py", "scripts/dart.py", "scripts/market.py", "scripts/analyze.py", "watchlist.txt", ".github/workflows/update.yml"]
+    paths: ["site/**", "scripts/build.py", "scripts/common.py", "scripts/dart.py", "scripts/market.py", "scripts/analyze.py", "watchlist.txt", "analyze_extra.txt", ".github/workflows/update.yml"]
 
 permissions:
   contents: write

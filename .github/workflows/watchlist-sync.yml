@@ -1,0 +1,32 @@
+name: 관심종목 상세 분석 반영
+
+# 오소리 전용 링크의 "상세 분석에 반영" 버튼 → 제목이 watchlist-sync 인 이슈 생성 → 종목코드를 analyze_extra.txt 에 추가
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+jobs:
+  sync:
+    if: github.event.issue.title == 'watchlist-sync' && github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 종목코드 추가
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: python3 .github/scripts/add_extra.py
+      - name: 커밋·데이터 갱신 실행
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git diff --quiet; then
+            git -c user.name="osori-bot" -c user.email="osori-bot@users.noreply.github.com" commit -qam "상세 분석 종목 반영 (#${{ github.event.issue.number }})"
+            git push -q
+          fi
+          gh workflow run update.yml --ref main
+          gh issue close ${{ github.event.issue.number }} -c "반영했어요. 1~2분 뒤 데이터 갱신이 끝나면 관심종목 상세 데이터가 보여요."
