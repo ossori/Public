@@ -259,25 +259,28 @@ def main():
     theme_idx = market.theme_index(th)
 
     # 상세 데이터 대상 종목
-    watch = []
-    wl = ROOT / "watchlist.txt"
-    if wl.exists():
-        for line in wl.read_text(encoding="utf-8").splitlines():
-            m = re.match(r"\s*(\d{6})", line)
-            if m:
-                watch.append(m.group(1))
+    def read_codes(fname):
+        f, out = ROOT / fname, []
+        if f.exists():
+            for line in f.read_text(encoding="utf-8").splitlines():
+                m = re.match(r"\s*([0-9A-Z]{6})\b", line)
+                if m and m.group(1) not in out:
+                    out.append(m.group(1))
+        return out
+    watch = read_codes("watchlist.txt")            # 기본 관심종목 (처음 접속한 사람에게도 표시)
+    extra = read_codes("analyze_extra.txt")        # 오소리가 ☆로 추가해 '상세 분석에 반영'한 종목 (분석만)
     names = {}
     for x in rise + fall:
         names[x["code"]] = x["name"]
     universe = [x["code"] for x in rise + fall]
-    for c in watch:
+    for c in watch + extra:
         universe.append(c)
     recent_cut = (today - dt.timedelta(days=4)).strftime("%Y%m%d")
     for d in radar:
         if d.get("code") and (d["risk"] in ("high", "mid") or d["date"] >= recent_cut):
             universe.append(d["code"])
             names.setdefault(d["code"], d["name"])
-    for c in watch:
+    for c in watch + extra:
         if c not in names:
             names[c] = (corp_map.get(c) or {}).get("corp_name") or c
     seen, uni = set(), []
@@ -360,6 +363,13 @@ def main():
     save_json(DATA / "radar.json", radar, compact=True)
     save_json(DATA / "themes.json", tl, compact=True)
     save_json(DATA / "search.json", search, compact=True)
+    try:  # 전 종목 현재가·등락률 (상세 분석 대상이 아닌 관심종목용)
+        quotes = market.all_quotes()
+        if quotes:
+            save_json(DATA / "quotes.json", {"asof": now.strftime("%Y-%m-%d %H:%M"), "src": "네이버 증권", "q": quotes}, compact=True)
+        log(f"전 종목 시세 {len(quotes)}개")
+    except Exception as e:  # noqa: BLE001
+        log(f"전 종목 시세 실패: {e}")
     save_json(DATA / "meta.json", meta, compact=True)
     # 이번 실행에서 빠진 오래된 종목 파일 정리 (3일 이상)
     for p in (DATA / "stocks").glob("*.json"):
