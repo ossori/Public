@@ -353,7 +353,7 @@ def main():
     meta = {
         "updated_at": now.strftime("%Y-%m-%d %H:%M"), "radar_from": RADAR_START, "radar_to": today_str(),
         "counts": {"rise": len(rise), "fall": len(fall), "radar": len(radar), "details": len(details)},
-        "elapsed_sec": round(time.time() - t0), "dart_key": bool(dart.KEY),
+        "elapsed_sec": round(time.time() - t0), "dart_key": bool(dart.KEY), "app_version": (os.environ.get("GITHUB_SHA") or "")[:7] or None,
         "dart_calls": {"run": calls.get("run"), "today": calls.get("n")},
         "index": {c: summarize_for_index(s) for c, s in details.items()},
         "watchlist": [{"code": c, "name": names.get(c, c)} for c in watch],

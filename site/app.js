@@ -38,6 +38,12 @@
     try {
       const [meta, feed, radar, themes] = await Promise.all([get("meta.json"), get("feed.json"), get("radar.json"), get("themes.json")]);
       Object.assign(state, { meta, feed, radar, themes }); state.stockCache = {};
+      // 휴대폰 브라우저(카카오톡 등)가 예전 화면을 붙잡고 있으면 새 버전 주소로 한 번 다시 열기
+      const APP_V = "__APP_VERSION__";
+      if (meta.app_version && !APP_V.startsWith("__") && meta.app_version !== APP_V && sessionStorage.getItem("osori.reloaded") !== meta.app_version) {
+        sessionStorage.setItem("osori.reloaded", meta.app_version);
+        const u = new URL(location.href); u.searchParams.set("v", meta.app_version); location.replace(u.toString()); return;
+      }
       get("quotes.json").then((q) => { state.quotes = q; renderWatch(); }).catch(() => {});
       if (state.watch === null) { // 처음 접속: 기본 관심종목 목록 사용
         state.watch = (meta.watchlist || []).map((w) => w.code);
