@@ -72,7 +72,9 @@ jobs:
             git -c user.name="osori-bot" -c user.email="osori-bot@users.noreply.github.com" commit -qm "keepalive" && git push -q
           fi
       - name: 브라우저 캐시 무효화 (app.js·style.css 주소에 버전 붙이기)
-        run: sed -i "s|src=\"app.js\"|src=\"app.js?v=${GITHUB_SHA::7}\"|; s|href=\"style.css\"|href=\"style.css?v=${GITHUB_SHA::7}\"|" site/index.html
+        run: |
+          sed -i "s|src=\"app.js\"|src=\"app.js?v=${GITHUB_SHA::7}\"|; s|href=\"style.css\"|href=\"style.css?v=${GITHUB_SHA::7}\"|" site/index.html
+          sed -i "s|__APP_VERSION__|${GITHUB_SHA::7}|" site/app.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
