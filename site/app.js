@@ -237,7 +237,7 @@
     const missing = state.watch.filter((c) => !(state.meta && state.meta.index[c]));
     const owner = new URLSearchParams(location.search).get("me") === "1";
     const syncBtn = owner && missing.length
-      ? `<a class="sync-btn" target="_blank" rel="noopener" href="https://github.com/ossori/Public/issues/new?title=watchlist-sync&body=${encodeURIComponent(missing.join("\n"))}">📌 상세 데이터 없는 ${missing.length}종목 상세 분석에 반영</a>
+      ? `<a class="sync-btn" target="_blank" rel="noopener" href="https://github.com/ossori/Public/issues/new?title=watchlist-sync&body=${encodeURIComponent(missing.join("\n"))}">📌상세 데이터 없는 종목 새로고침</a>
          <p class="muted small">GitHub 화면이 열리면 "Create"만 누르세요. 1~2분 뒤 상세 데이터가 채워집니다.</p>` : "";
     $("#watchList").innerHTML = syncBtn + state.watch.map((c) => {
       const i = state.meta && state.meta.index[c];
