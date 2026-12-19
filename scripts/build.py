@@ -357,6 +357,7 @@ def main():
         "dart_calls": {"run": calls.get("run"), "today": calls.get("n")},
         "index": {c: summarize_for_index(s) for c, s in details.items()},
         "watchlist": [{"code": c, "name": names.get(c, c)} for c in watch],
+        "owner_extra": [{"code": c, "name": names.get(c, c)} for c in extra],
         "log_tail": LOG[-30:],
     }
     save_json(DATA / "feed.json", feed, compact=True)

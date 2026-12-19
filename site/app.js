@@ -239,7 +239,12 @@
     const syncBtn = owner && missing.length
       ? `<a class="sync-btn" target="_blank" rel="noopener" href="https://github.com/ossori/Public/issues/new?title=watchlist-sync&body=${encodeURIComponent(missing.join("\n"))}">📌상세 데이터 없는 종목 새로고침</a>
          <p class="muted small">GitHub 화면이 열리면 "Create"만 누르세요. 1~2분 뒤 상세 데이터가 채워집니다.</p>` : "";
-    $("#watchList").innerHTML = syncBtn + state.watch.map((c) => {
+    // 다른 브라우저(카카오톡·사파리 등)로 열면 ☆ 목록이 비어 보임 → 반영해 둔 종목을 불러오는 버튼
+    const extra = (state.meta && state.meta.owner_extra) || [];
+    const lost = extra.filter((w) => !state.watch.includes(w.code));
+    const restoreBtn = owner && lost.length
+      ? `<button class="sync-btn" id="restoreBtn" style="width:100%;margin-bottom:8px">↩ 반영해 둔 내 관심종목 불러오기 (${lost.length}개)</button>` : "";
+    $("#watchList").innerHTML = restoreBtn + syncBtn + state.watch.map((c) => {
       const i = state.meta && state.meta.index[c];
       const q = Q[c]; // [종목명, 시장, 현재가, 등락률]
       if (!names[c] && q) names[c] = q[0];
@@ -251,6 +256,15 @@
         ${i && i.verdict ? `<div class="meta" style="margin-top:8px">저평가 판단: <b>${esc(i.verdict.valuation || "-")}</b> · 추세·수급: <b>${esc(i.verdict.momentum || "-")}</b></div>` : ""}
         ${ds.map((d) => `<div class="extra"><span class="tag">${esc(d.cat)}</span>${ymd(d.date)} ${esc(d.title)}</div>`).join("")}</article>`;
     }).join("");
+    const rb = $("#restoreBtn");
+    if (rb) rb.onclick = () => {
+      const nm = JSON.parse(localStorage.getItem("osori.names") || "{}");
+      lost.forEach((w) => (nm[w.code] = w.name));
+      localStorage.setItem("osori.names", JSON.stringify(nm));
+      state.watch = [...lost.map((w) => w.code), ...state.watch];
+      localStorage.setItem("osori.watch", JSON.stringify(state.watch));
+      renderWatch();
+    };
   }
 
   // ---------------------------------------------------------------- 종목 상세
