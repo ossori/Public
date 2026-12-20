@@ -86,6 +86,22 @@
 
   // ---------------------------------------------------------------- 관심종목
   const isWatched = (c) => (state.watch || []).includes(c);
+  // ---------------------------------------------------------------- 상세 분석 자동 요청 (오소리 전용 링크)
+  // 중계 서버(worker/sync-worker.js) 주소. 비어 있으면 예전처럼 📌 버튼으로 요청.
+  const SYNC_URL = "";
+  const isOwner = () => new URLSearchParams(location.search).get("me") === "1";
+  function autoSync(codes) {
+    if (!SYNC_URL || !isOwner()) return;
+    const sent = JSON.parse(localStorage.getItem("osori.syncSent") || "{}"), now = Date.now();
+    const todo = codes.filter((c) => !(sent[c] > now - 30 * 60 * 1000)).slice(0, 30);
+    if (!todo.length) return;
+    todo.forEach((c) => (sent[c] = now));
+    localStorage.setItem("osori.syncSent", JSON.stringify(sent));
+    fetch(SYNC_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codes: todo }) })
+      .then((r) => { if (!r.ok) throw new Error(r.status); })
+      .catch(() => { todo.forEach((c) => delete sent[c]); localStorage.setItem("osori.syncSent", JSON.stringify(sent)); });
+  }
+
   function toggleWatch(c, name) {
     state.watch = isWatched(c) ? state.watch.filter((x) => x !== c) : [c, ...(state.watch || [])]; // 새로 추가한 종목이 맨 위
     const names = JSON.parse(localStorage.getItem("osori.names") || "{}"); names[c] = name;
@@ -93,6 +109,7 @@
     localStorage.setItem("osori.watch", JSON.stringify(state.watch));
     $$(`.bm[data-code="${c}"]`).forEach((b) => { b.classList.toggle("on", isWatched(c)); b.textContent = isWatched(c) ? "★" : "☆"; });
     renderWatch();
+    if (isWatched(c) && !(state.meta && state.meta.index[c])) autoSync([c]);
   }
   const bmBtn = (c, n) => `<button class="bm ${isWatched(c) ? "on" : ""}" data-code="${c}" data-name="${esc(n)}" aria-label="관심종목">${isWatched(c) ? "★" : "☆"}</button>`;
   document.addEventListener("click", (e) => {
@@ -236,7 +253,10 @@
     const Q = (state.quotes && state.quotes.q) || {};
     const missing = state.watch.filter((c) => !(state.meta && state.meta.index[c]));
     const owner = new URLSearchParams(location.search).get("me") === "1";
-    const syncBtn = owner && missing.length
+    if (owner && missing.length) autoSync(missing);
+    const syncBtn = owner && missing.length && SYNC_URL
+      ? `<p class="muted small">⏳ 상세 데이터 없는 ${missing.length}종목은 자동으로 분석 요청했어요. 1~2분 뒤 채워집니다.</p>`
+      : owner && missing.length
       ? `<a class="sync-btn" target="_blank" rel="noopener" href="https://github.com/ossori/Public/issues/new?title=watchlist-sync&body=${encodeURIComponent(missing.join("\n"))}">📌상세 데이터 없는 종목 새로고침</a>
          <p class="muted small">GitHub 화면이 열리면 "Create"만 누르세요. 1~2분 뒤 상세 데이터가 채워집니다.</p>` : "";
     // 다른 브라우저(카카오톡·사파리 등)로 열면 ☆ 목록이 비어 보임 → 반영해 둔 종목을 불러오는 버튼
