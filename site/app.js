@@ -59,6 +59,19 @@
         localStorage.setItem("osori.watch", JSON.stringify(state.watch));
       }
       localStorage.setItem("osori.watchV", "2");
+      // 오소리 전용 링크: 서버에 반영해 둔 관심종목(analyze_extra.txt)을 자동으로 합침.
+      // 카카오톡 등 인앱 브라우저는 저장값이 지워지거나 브라우저마다 달라서, 서버 목록을 기준으로 되살림.
+      if (new URLSearchParams(location.search).get("me") === "1") {
+        const removed = new Set(JSON.parse(localStorage.getItem("osori.removed") || "[]"));
+        const add = (meta.owner_extra || []).filter((w) => !state.watch.includes(w.code) && !removed.has(w.code));
+        if (add.length) {
+          const nm = JSON.parse(localStorage.getItem("osori.names") || "{}");
+          add.forEach((w) => (nm[w.code] = w.name));
+          localStorage.setItem("osori.names", JSON.stringify(nm));
+          state.watch = [...add.map((w) => w.code), ...state.watch];
+          localStorage.setItem("osori.watch", JSON.stringify(state.watch));
+        }
+      }
       renderAll();
     } catch (e) {
       $("#feedList").innerHTML = `<div class="empty">아직 데이터가 없습니다.<br>첫 자동 수집이 끝나면 표시됩니다.</div>`;
@@ -103,6 +116,9 @@
   }
 
   function toggleWatch(c, name) {
+    const removed = new Set(JSON.parse(localStorage.getItem("osori.removed") || "[]"));
+    if (isWatched(c)) removed.add(c); else removed.delete(c); // 직접 뺀 종목은 서버 목록에서 다시 불러오지 않음
+    localStorage.setItem("osori.removed", JSON.stringify([...removed]));
     state.watch = isWatched(c) ? state.watch.filter((x) => x !== c) : [c, ...(state.watch || [])]; // 새로 추가한 종목이 맨 위
     const names = JSON.parse(localStorage.getItem("osori.names") || "{}"); names[c] = name;
     localStorage.setItem("osori.names", JSON.stringify(names));
@@ -261,7 +277,7 @@
          <p class="muted small">GitHub 화면이 열리면 "Create"만 누르세요. 1~2분 뒤 상세 데이터가 채워집니다.</p>` : "";
     // 다른 브라우저(카카오톡·사파리 등)로 열면 ☆ 목록이 비어 보임 → 반영해 둔 종목을 불러오는 버튼
     const extra = (state.meta && state.meta.owner_extra) || [];
-    const lost = extra.filter((w) => !state.watch.includes(w.code));
+    const lost = extra.filter((w) => !state.watch.includes(w.code)); // 직접 뺀 종목 포함, 수동으로 다시 불러오기
     const restoreBtn = owner && lost.length
       ? `<button class="sync-btn" id="restoreBtn" style="width:100%;margin-bottom:8px">↩ 반영해 둔 내 관심종목 불러오기 (${lost.length}개)</button>` : "";
     $("#watchList").innerHTML = restoreBtn + syncBtn + state.watch.map((c) => {
